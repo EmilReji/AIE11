@@ -36,7 +36,10 @@ class TraceStep(BaseModel):
     """One step the agent took — a node that fired and what happened there."""
 
     node: str = Field(..., description='Graph node, e.g. "agent" or "tools".')
-    detail: str = Field(..., description="What happened: a tool call, a tool result, or the final answer.")
+    detail: str = Field(
+        ...,
+        description="What happened: a tool call, a tool result, or the final answer.",
+    )
 
 
 class AskResponse(BaseModel):
@@ -44,5 +47,9 @@ class AskResponse(BaseModel):
 
     answer: str = Field(..., description="The agent's final answer.")
     used_retrieval: bool = Field(..., description="Did the agent call the search tool?")
-    sources: list[Source] = Field(default_factory=list, description="Chunks the answer cites.")
-    trace: list[TraceStep] = Field(default_factory=list, description="The path the agent took.")
+    sources: list[Source] = Field(
+        default_factory=list, description="Chunks the answer cites."
+    )
+    trace: list[TraceStep] = Field(
+        default_factory=list, description="The path the agent took."
+    )

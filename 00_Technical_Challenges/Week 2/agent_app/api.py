@@ -69,7 +69,9 @@ def ask(request: AskRequest) -> AskResponse:
     """Answer one question with the agentic-RAG graph."""
     if app.state.agent is None:
         # 501 Not Implemented: the agent could not be built. The message names the stub.
-        raise HTTPException(status_code=501, detail=app.state.startup_error or "Agent not ready.")
+        raise HTTPException(
+            status_code=501, detail=app.state.startup_error or "Agent not ready."
+        )
     try:
         return service.answer_question(request, app.state.agent)
     except NotImplementedError as exc:

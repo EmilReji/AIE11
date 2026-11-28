@@ -13,14 +13,23 @@ Task 4). Two differences here:
 from pathlib import Path
 
 from langchain_core.retrievers import BaseRetriever
+from langchain_community.document_loaders import TextLoader
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_openai import OpenAIEmbeddings
+from langchain_qdrant import QdrantVectorStore
+from qdrant_client import QdrantClient
+from qdrant_client.http.models import Distance, VectorParams
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-QDRANT_PATH = Path(__file__).resolve().parent.parent / "qdrant_storage"  # on-disk, gitignored
+QDRANT_PATH = (
+    Path(__file__).resolve().parent.parent / "qdrant_storage"
+)  # on-disk, gitignored
 
 # gpt-5.4-mini: newest-gen, strong tool-calling, fast + cheap for repeated runs.
 # (gpt-5.6-luna/terra are reasoning-only and can't tool-call over chat completions.)
 CHAT_MODEL = "gpt-5.4-mini"
-EMBEDDING_MODEL = "text-embedding-3-small"
+EMBED_MODEL = "text-embedding-3-small"
+COLLECTION_NAME = "wellness_knowledge_base"
 
 
 def build_retriever(corpus_path: Path, k: int = 3) -> BaseRetriever:
@@ -55,4 +64,40 @@ def build_retriever(corpus_path: Path, k: int = 3) -> BaseRetriever:
     Hosted/shared instead? Run a Qdrant server and swap the client for
     `QdrantClient(url="http://localhost:6333")` — that's the multi-process production path.
     """
-    raise NotImplementedError("Write build_retriever() in agent_app/index.py")
+    loaded_documents = TextLoader(corpus_path).load()
+    text_splitter = RecursiveCharacterTextSplitter(
+        chunk_size=500, chunk_overlap=100, length_function=len
+    )
+    chunks = text_splitter.split_documents(loaded_documents)
+    print(f"Chunking succeeded. Chunk count: {len(chunks)} ")
+    for index, chunk in enumerate(chunks):
+        chunk.metadata["chunk_id"] = index
+
+    embedding_model = OpenAIEmbeddings(model=EMBED_MODEL)
+
+    qdrant_client = QdrantClient(path=str(QDRANT_PATH))
+
+    if not qdrant_client.collection_exists(COLLECTION_NAME):
+        print("Collection doesn't already exist:")
+        embedding_dim = len(embedding_model.embed_query("test"))
+        qdrant_client.create_collection(
+            collection_name=COLLECTION_NAME,
+            vectors_config=VectorParams(size=embedding_dim, distance=Distance.COSINE),
+        )
+    else:
+        print("Collection does already exist:")
+
+    vector_store = QdrantVectorStore(
+        client=qdrant_client, collection_name=COLLECTION_NAME, embedding=embedding_model
+    )
+    print(qdrant_client.count(collection_name=COLLECTION_NAME))
+    if qdrant_client.count(collection_name=COLLECTION_NAME).count == 0:
+        print("Collection is empty so adding documents to vector store.")
+        vector_store.add_documents(chunks)
+    else:
+        print("Collection is not empty so not adding documents to vector store.")
+
+    retriever = vector_store.as_retriever(search_kwargs={"k": k})
+
+    return retriever
+    # raise NotImplementedError("Write build_retriever() in agent_app/index.py")

@@ -9,10 +9,16 @@ the router (the one real decision in any agent) and the graph that wires it toge
 
 from typing import Annotated, Literal, TypedDict
 
-from langchain_core.messages import BaseMessage
+from langchain_core.messages import (
+    BaseMessage,
+    SystemMessage,
+)
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
 from langgraph.graph.message import add_messages
+from langgraph.graph import StateGraph, START, END
+from langgraph.prebuilt import ToolNode
+from langchain_openai import ChatOpenAI
 
 from .index import CHAT_MODEL
 
@@ -43,7 +49,11 @@ def should_continue(state: AgentState) -> Literal["tools", "end"]:
     This function is the decision `create_agent` made for you in Session 3. Look at the last
     message in `state["messages"]` and check its `.tool_calls`.
     """
-    raise NotImplementedError("Write should_continue() in agent_app/graph.py")
+    last_message = state["messages"][-1]  # [len(state["messages"]) - 1]
+    if getattr(last_message, "tool_calls", None):
+        return "tools"
+    return "end"
+    # raise NotImplementedError("Write should_continue() in agent_app/graph.py")
 
 
 def build_agent_graph(tools: list[BaseTool]) -> Runnable:
@@ -75,4 +85,29 @@ def build_agent_graph(tools: list[BaseTool]) -> Runnable:
     Guardrail worth knowing: a compiled graph takes a `recursion_limit` at invoke time, so a
     confused loop stops instead of running forever. Bounding it cleanly is a Step 4 option.
     """
-    raise NotImplementedError("Write build_agent_graph() in agent_app/graph.py")
+
+    llm = ChatOpenAI(model=CHAT_MODEL, temperature=0)
+    llm_with_tools = llm.bind_tools(tools)
+
+    def agent_node(state: AgentState):
+        messages = [SystemMessage(content=SYSTEM_PROMPT)] + state["messages"]
+        responses = llm_with_tools.invoke(messages)
+        return {"messages": [responses]}
+
+    tool_node = ToolNode(tools)
+
+    workflow = StateGraph(AgentState)
+    workflow.add_node("agent", agent_node)
+    workflow.add_node("tools", tool_node)
+
+    workflow.add_edge(START, "agent")
+    workflow.add_conditional_edges(
+        "agent", should_continue, {"tools": "tools", "end": END}
+    )
+    workflow.add_edge("tools", "agent")
+
+    agent = workflow.compile()
+
+    print("End of build_agent_graph")
+    return agent
+    # raise NotImplementedError("Write build_agent_graph() in agent_app/graph.py")
