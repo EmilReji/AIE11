@@ -3,39 +3,100 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Agentic Wellness Search — starter</title>
+  <title>Agentic Cybersecurity Search — starter</title>
   <style>
     :root { color-scheme: light dark; }
     body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
     textarea { width: 100%; box-sizing: border-box; padding: .6rem; font: inherit; }
     button { margin-top: .5rem; padding: .5rem 1rem; font: inherit; cursor: pointer; }
     .banner { background: #fff3cd; color: #664d03; border: 1px solid #ffe69c; padding: .6rem .8rem; border-radius: 6px; font-size: .9rem; }
+    .exchange { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #8884; }
+    .exchange h2 { margin: 0; font-size: 1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
     .answer { white-space: pre-wrap; margin-top: 1rem; padding: .8rem; border: 1px solid #8884; border-radius: 6px; }
     .source { font-size: .85rem; color: #6a6a6a; border-left: 3px solid #8884; padding-left: .6rem; margin: .4rem 0; }
     .tag { font-size: .75rem; padding: .1rem .4rem; border-radius: 4px; background: #8882; }
+    .trace { margin-top: 1rem; padding: .8rem; border: 1px solid #8884; border-radius: 6px; }
+    .trace summary { cursor: pointer; font-weight: 600; }
+    .trace ol { padding-left: 1.5rem; }
+    .trace li + li { margin-top: 1rem; }
+    .trace pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; margin: .4rem 0; }
   </style>
 </head>
 <body>
-  <h1>Agentic Wellness Search</h1>
+  <h1>Agentic Cybersecurity Search</h1>
 
-  <p class="banner">
-    ⚠️ <strong>This is a starter page — part of the challenge is to replace it.</strong>
-    It exists only to prove the backend works. Build your own UI (streaming, chat history,
-    a sources panel, your own styling) against the same <code>POST /ask</code> endpoint.
-    API docs are at <a href="/docs">/docs</a>.
-  </p>
-
-  <textarea id="q" rows="3" placeholder="Ask a wellness question…">What are some tips for better sleep?</textarea>
+  <textarea id="q" rows="3" placeholder="Ask an application security question about OWASP ASVS 5.0.0…">What does OWASP ASVS 5.0.0 recommend for password security?</textarea>
   <button id="go">Ask</button>
 
   <div id="out"></div>
 
+  <footer>
+    <p><a href="/docs">API docs</a></p>
+  </footer>
+
   <script>
     const out = document.getElementById("out");
+    const questionInput = document.getElementById("q");
+
+    function appendAnswerText(element, text) {
+      for (const [index, part] of text.split(/\*\*([^*\n]+)\*\*/).entries()) {
+        if (index % 2 === 0) {
+          element.append(part);
+        } else {
+          const strong = document.createElement("strong");
+          strong.textContent = part;
+          element.append(strong);
+        }
+      }
+    }
+
+    function renderAnswer(text) {
+      const answer = document.createElement("div");
+      answer.className = "answer";
+      let list;
+      for (const line of text.split(/\r?\n/)) {
+        const bullet = line.match(/^[-*+]\s+(.+)$/);
+        if (bullet) {
+          if (!list) {
+            list = document.createElement("ul");
+            answer.append(list);
+          }
+          const item = document.createElement("li");
+          appendAnswerText(item, bullet[1]);
+          list.append(item);
+        } else {
+          list = undefined;
+          appendAnswerText(answer, line + "\n");
+        }
+      }
+      return answer;
+    }
+
+    function showError(result, message) {
+      const banner = document.createElement("p");
+      banner.className = "banner";
+      banner.textContent = message;
+      result.replaceChildren(banner);
+    }
+
     document.getElementById("go").addEventListener("click", async () => {
-      const question = document.getElementById("q").value.trim();
+      const question = questionInput.value.trim();
       if (!question) return;
-      out.innerHTML = "<p>Thinking…</p>";
+
+      const exchange = document.createElement("article");
+      exchange.className = "exchange";
+      const heading = document.createElement("h2");
+      heading.textContent = question;
+      const result = document.createElement("div");
+      const status = document.createElement("p");
+      status.setAttribute("role", "status");
+      status.textContent = "Thinking…";
+      result.append(status);
+      exchange.append(heading, result);
+      out.prepend(exchange);
+      questionInput.value = "";
+      questionInput.focus();
+
       try {
         const res = await fetch("/ask", {
           method: "POST",
@@ -44,19 +105,52 @@
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          out.innerHTML = `<p class="banner">${res.status}: ${err.detail || "request failed"}</p>`;
+          const detail = typeof err.detail === "string" ? err.detail : "request failed";
+          showError(result, `${res.status}: ${detail}`);
           return;
         }
         const data = await res.json();
-        const sources = (data.sources || [])
-          .map((s) => `<div class="source">[chunk ${s.chunk_id} · ${s.score.toFixed(3)}] ${s.preview}</div>`)
-          .join("");
-        out.innerHTML =
-          `<div class="answer">${data.answer}</div>` +
-          `<p><span class="tag">retrieval: ${data.used_retrieval ? "used" : "not used"}</span></p>` +
-          sources;
+        result.replaceChildren(renderAnswer(data.answer));
+        const retrieval = document.createElement("p");
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = `retrieval: ${data.used_retrieval ? "used" : "not used"}`;
+        retrieval.append(tag);
+        result.append(retrieval);
+        for (const source of data.sources || []) {
+          const preview = document.createElement("div");
+          preview.className = "source";
+          preview.textContent = `[chunk ${source.chunk_id} · ${source.score.toFixed(3)}] ${source.preview}`;
+          result.append(preview);
+        }
+
+        // Trace text comes from the API; textContent keeps it literal, not HTML.
+        const steps = data.trace || [];
+        const traceViewer = document.createElement("details");
+        traceViewer.className = "trace";
+        const summary = document.createElement("summary");
+        summary.textContent = `Agent trace (${steps.length} steps)`;
+        traceViewer.append(summary);
+        const traceList = document.createElement("ol");
+        for (const step of steps) {
+          const item = document.createElement("li");
+          const node = document.createElement("strong");
+          node.textContent = step.node;
+          const detail = document.createElement("pre");
+          detail.textContent = step.detail;
+          item.append(node, detail);
+          traceList.append(item);
+        }
+        if (steps.length) {
+          traceViewer.append(traceList);
+        } else {
+          const empty = document.createElement("p");
+          empty.textContent = "No trace steps were returned for this question.";
+          traceViewer.append(empty);
+        }
+        result.append(traceViewer);
       } catch (e) {
-        out.innerHTML = `<p class="banner">Network error: ${e}</p>`;
+        showError(result, `Network error: ${e}`);
       }
     });
   </script>
