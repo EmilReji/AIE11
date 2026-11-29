@@ -10,7 +10,7 @@ there the tool returned a loose string. Here the output format matters, because
 
 import os
 
-from langchain_core.retrievers import BaseRetriever
+from langchain_core.vectorstores import VectorStoreRetriever
 from langchain_core.tools import BaseTool, tool
 
 # The per-source line format the tool must emit, and the service must parse. Keep them in
@@ -19,7 +19,7 @@ SOURCE_LINE = "[source chunk_id={chunk_id} score={score:.3f}]"
 
 # The name your search tool must carry. `answer_question` keys `used_retrieval` and `sources`
 # off this exact name, so give the inner @tool function in make_search_tool() this name.
-WELLNESS_SEARCH_TOOL_NAME = "search_wellness_knowledge"
+CYBERSECURITY_SEARCH_TOOL_NAME = "search_cybersecurity_knowledge"
 
 
 def build_web_search_tool() -> BaseTool | None:
@@ -32,7 +32,7 @@ def build_web_search_tool() -> BaseTool | None:
 
     This is the two-source setup from Session 4, Task 5: the guide is a fixed snapshot, the web
     is current. Having both is what makes the Step 4 routing augmentation real — "try the guide
-    first, hit the web on a miss," "cap web calls to one per question," "never let a medical
+    first, hit the web on a miss," "cap web calls to one per question," "never let a security
     claim come from an unvetted web result." Those are decisions you own in the graph.
 
     Note: a Tavily result does NOT match `SOURCE_LINE`, so `answer_question` won't turn it into a
@@ -45,8 +45,8 @@ def build_web_search_tool() -> BaseTool | None:
     return TavilySearch(max_results=3)
 
 
-def make_search_tool(retriever: BaseRetriever) -> BaseTool:
-    """Build the `search_wellness_knowledge` tool, closed over a ready retriever.
+def make_search_tool(retriever: VectorStoreRetriever) -> BaseTool:
+    """Build the `search_cybersecurity_knowledge` tool, closed over a ready retriever.
 
     Args:
         retriever: from index.build_retriever().
@@ -75,23 +75,25 @@ def make_search_tool(retriever: BaseRetriever) -> BaseTool:
     """
 
     @tool
-    def search_wellness_knowledge(query: str) -> str:
-        """Search the wellness knowledge base for health, fitness, nutrition, sleep, and mental-wellness info.
+    def search_cybersecurity_knowledge(query: str) -> str:
+        """Search the cybersecurity knowledge base for application security, cybersecurity, or software development info.
 
-        Use this whenever the user asks a wellness question (exercise, diet, sleep, stress, healthy habits).
-        Do NOT use it for math, the time, or general trivia.
+        Use this whenever the user asks a cybersecurity question (application security, cybersecurity, or software development).
+        Do NOT use it for health questions, the time, or general trivia.
 
         Args:
-            query: What to look up in the wellness guide.
+            query: What to look up in the cybersecurity guide.
         """
-        results = retriever.invoke(query)
-        if not results:
-            return "No relevant information found in the wellness knowledge base."
-        return "\n\n".join(
-            f"{SOURCE_LINE.format(chunk_id=doc.metadata["chunk_id"], score=0.0)}\n{doc.page_content}"  # TODO: add score
-            # f"[source chunk_id={doc.metadata["chunk_id"]} score=0.0]\n{doc.page_content}"  # hardcoded version
-            for i, doc in enumerate(results, 1)
+        # results = retriever.invoke(query)
+        results = retriever.vectorstore.similarity_search_with_score(
+            query, k=retriever.search_kwargs["k"]
         )
 
-    return search_wellness_knowledge
-    # raise NotImplementedError("Write make_search_tool() in agent_app/tools.py")
+        if not results:
+            return "No relevant information found in the cybersecurity knowledge base."
+        return "\n\n".join(
+            f"{SOURCE_LINE.format(chunk_id=doc.metadata["chunk_id"], score=score)}\n{doc.page_content}"
+            for i, [doc, score] in enumerate(results, 1)
+        )
+
+    return search_cybersecurity_knowledge

@@ -23,14 +23,14 @@ from langchain_openai import ChatOpenAI
 from .index import CHAT_MODEL
 
 SYSTEM_PROMPT = (
-    "You are a supportive wellness assistant with a health & wellness knowledge base.\n"
-    "- For questions about health, fitness, nutrition, sleep, or stress, ALWAYS call the "
-    "search_wellness_knowledge tool first and answer from what it returns.\n"
+    "You are a supportive personal assistant with an OWASP Application Security Verification Standard Version 5.0.0 knowledge base.\n"
+    "- For questions about application security, cybersecurity, or software development, ALWAYS call the "
+    "search_cybersecurity_knowledge tool first and answer from what it returns.\n"
     "- If the knowledge base doesn't cover it, say so honestly rather than guessing. For current "
     "information it can't contain (recent research, today's conditions), use the web search tool "
     "if one is available.\n"
     "- For anything else, just answer directly.\n"
-    "- Be encouraging, and remind users to consult a professional for medical concerns."
+    "- Be encouraging, and remind users to consult a professional for sensitive security concerns."
 )
 
 
@@ -49,11 +49,10 @@ def should_continue(state: AgentState) -> Literal["tools", "end"]:
     This function is the decision `create_agent` made for you in Session 3. Look at the last
     message in `state["messages"]` and check its `.tool_calls`.
     """
-    last_message = state["messages"][-1]  # [len(state["messages"]) - 1]
+    last_message = state["messages"][-1]
     if getattr(last_message, "tool_calls", None):
         return "tools"
     return "end"
-    # raise NotImplementedError("Write should_continue() in agent_app/graph.py")
 
 
 def build_agent_graph(tools: list[BaseTool]) -> Runnable:
@@ -107,7 +106,4 @@ def build_agent_graph(tools: list[BaseTool]) -> Runnable:
     workflow.add_edge("tools", "agent")
 
     agent = workflow.compile()
-
-    print("End of build_agent_graph")
     return agent
-    # raise NotImplementedError("Write build_agent_graph() in agent_app/graph.py")

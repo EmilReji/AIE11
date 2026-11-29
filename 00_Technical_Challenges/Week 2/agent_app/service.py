@@ -13,7 +13,11 @@ from langchain_core.runnables import Runnable
 from .graph import build_agent_graph
 from .index import build_retriever
 from .schemas import AskRequest, AskResponse, Source, TraceStep
-from .tools import build_web_search_tool, make_search_tool, WELLNESS_SEARCH_TOOL_NAME
+from .tools import (
+    build_web_search_tool,
+    make_search_tool,
+    CYBERSECURITY_SEARCH_TOOL_NAME,
+)
 
 import json
 
@@ -104,7 +108,7 @@ def answer_question(request: AskRequest, agent: Runnable) -> AskResponse:
                            `.tool_calls` is a "agent" step whose detail names the tool and
                            args; a ToolMessage is a "tools" step whose detail is its result.
       3. used_retrieval -> True if the wellness search tool appears anywhere in the trace.
-                           Match it by name: `tools.WELLNESS_SEARCH_TOOL_NAME`.
+                           Match it by name: `tools.CYBERSECURITY_SEARCH_TOOL_NAME`.
       4. sources        -> parse the ToolMessages. Each block the tool emitted starts with
                            `[source chunk_id=<n> score=<x>]` (see tools.SOURCE_LINE), followed
                            by the chunk text. Turn each block into a Source(chunk_id, score,
@@ -127,13 +131,12 @@ def answer_question(request: AskRequest, agent: Runnable) -> AskResponse:
     used_retrieval = False
     sources: list[Source] = []
 
-    print("invoked agent successfully and handling messages:")
     for index, message in enumerate(messages):
         tool_calls = getattr(message, "tool_calls", None)
         # find used_retrieval
         if tool_calls:
             for tool_call in tool_calls:
-                if tool_call["name"] == WELLNESS_SEARCH_TOOL_NAME:
+                if tool_call["name"] == CYBERSECURITY_SEARCH_TOOL_NAME:
                     used_retrieval = True
 
         # find traces
@@ -148,25 +151,14 @@ def answer_question(request: AskRequest, agent: Runnable) -> AskResponse:
             curr_trace = TraceStep(node="tools", detail=detail)
 
             # populate sources
-            if message.name == WELLNESS_SEARCH_TOOL_NAME:
-                print("ToolMessage populating sources:")
+            if message.name == CYBERSECURITY_SEARCH_TOOL_NAME:
                 search_content = message.content
                 extract_sources(search_content, sources)
-                print(json.dumps(sources, indent=2, default=lambda obj: obj.__dict__))
-        else:
-            print("No matching cases:")
         if curr_trace:
             traces.append(curr_trace)
-        print(f"Printing message number {index}:\n")
-        # print(message)
-        print(json.dumps(message, indent=2, default=lambda obj: obj.__dict__))
-        print("\n")
-    print("ending answer question:\n")
 
     result = AskResponse(
         answer=answer, trace=traces, used_retrieval=used_retrieval, sources=sources
     )
-    print("printing return result:")
-    print(json.dumps(result, indent=2, default=lambda obj: obj.__dict__))
+
     return result
-    # raise NotImplementedError("Write answer_question() in agent_app/service.py")
