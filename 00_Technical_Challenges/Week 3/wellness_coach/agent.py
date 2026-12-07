@@ -24,13 +24,30 @@ Reference: Deep Agents notebook, Task 2 (TodoListMiddleware), Task 6
 from __future__ import annotations
 
 from pathlib import Path
+from shutil import copytree
+
+from langchain.agents.middleware import (
+    TodoListMiddleware,
+    # ContextEditingMiddleware,
+    ModelCallLimitMiddleware,
+    # ClearToolUsesEdit,
+)
+from deepagents.middleware import SummarizationMiddleware
+from deepagents import create_deep_agent
 
 from .knowledge import make_guide_tool
 from .memory import build_store, make_memory_tools
 from .models import coordinator_model, make_backend, worker_model
 from .subagents import build_specialists
 
-SKILLS_DIR = str((Path(__file__).parent.parent / "skills").absolute())
+SUMMARIZATION_KEEP_MESSAGES = 12
+SUMMARIZATION_MAX_TOKENS = 6000
+# CONTEXT_EDIT_MAX_TOKENS = 6000
+# CONTEXT_EDIT_KEEP_MESSAGES = 3
+MODEL_CALL_LIMIT = 20
+
+# SKILLS_DIR = str((Path(__file__).parent.parent / "skills").absolute())
+SKILLS_DIR = "/skills/"
 
 SYSTEM_PROMPT = """You are the Pocket Wellness Coach - a deep agent running a \
 30-Day Wellness Challenge for the user.
@@ -45,12 +62,10 @@ WORKFLOW for any non-trivial request:
    report - to their own files in the workspace so the chat stays focused.
 6. remember_preference whenever the user shares a durable goal, constraint,
    injury, allergy, or preference.
-7. Finish with a short summary and the list of files you wrote.
-
-The user is Sam, who has a bad knee (no high-impact work) and a peanut allergy."""
+7. Finish with a short summary and the list of files you wrote."""
 
 
-def build_middleware(worker) -> list:
+def build_middleware(worker, backend) -> list:
     """Return the middleware stack - Pillars ① (planning) and ② (context).
 
     Args:
@@ -71,7 +86,28 @@ def build_middleware(worker) -> list:
         loop. Copy the stack from Deep Agents Task 6 and pick your own
         ``trigger`` / ``keep`` numbers - then justify them in DECISIONS.md.
     """
-    raise NotImplementedError("agent.py: implement build_middleware (Pillars ①②)")
+
+    middlewares = [
+        TodoListMiddleware(),
+        SummarizationMiddleware(
+            model=worker,
+            backend=backend,
+            trigger=("tokens", SUMMARIZATION_MAX_TOKENS),
+            keep=("messages", SUMMARIZATION_KEEP_MESSAGES),
+        ),
+        # ContextEditingMiddleware(
+        #     edits=[
+        #         ClearToolUsesEdit(
+        #             trigger=CONTEXT_EDIT_MAX_TOKENS, keep=CONTEXT_EDIT_KEEP_MESSAGES
+        #         )
+        #     ]
+        # ),
+        # adding for safety
+        ModelCallLimitMiddleware(run_limit=MODEL_CALL_LIMIT, exit_behavior="end"),
+    ]
+
+    return middlewares
+    # raise NotImplementedError("agent.py: implement build_middleware (Pillars ①②)")
 
 
 def build_wellness_agent(user_id: str = "sam"):
@@ -102,4 +138,28 @@ def build_wellness_agent(user_id: str = "sam"):
         only through the two memory tools that close over it, so build the store
         once here and pass its tools in ``tools=``.
     """
-    raise NotImplementedError("agent.py: implement build_wellness_agent (capstone)")
+
+    workspace = "workspace"
+    source = Path(__file__).resolve().parent.parent / "skills"
+    copytree(source, Path(workspace) / "skills", dirs_exist_ok=True)
+
+    prompt = SYSTEM_PROMPT
+    if user_id == "sam":
+        prompt += "\n\nThe user is Sam, who has a bad knee (no high-impact work) and a peanut allergy."
+
+    backend = make_backend(workspace)
+    memory_tools = make_memory_tools(build_store(), user_id)
+    tools = [make_guide_tool(), *memory_tools]
+    wellness_agent = create_deep_agent(
+        model=coordinator_model(),
+        backend=backend,
+        tools=tools,
+        subagents=build_specialists(worker=worker_model(), tools=tools),
+        skills=[SKILLS_DIR],
+        middleware=build_middleware(worker_model(), backend),
+        system_prompt=prompt,
+    )
+
+    return wellness_agent
+
+    # raise NotImplementedError("agent.py: implement build_wellness_agent (capstone)")

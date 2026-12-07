@@ -155,4 +155,4 @@ student_responses.txt
 *.txt.bak
 
 .vscode/
-temp/*
+temp/

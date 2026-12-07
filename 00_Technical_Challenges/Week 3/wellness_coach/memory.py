@@ -18,10 +18,13 @@ then write your own - pasting them in is not the assignment.
 
 from __future__ import annotations
 
+from langchain_core.tools import tool
 from langgraph.store.memory import InMemoryStore
+from langchain_openai import OpenAIEmbeddings
 
 EMBED_MODEL = "text-embedding-3-small"
 EMBED_DIMS = 1536
+SEMANTIC_SEARCH_LIMIT = 5
 
 
 def build_store() -> InMemoryStore:
@@ -42,7 +45,13 @@ def build_store() -> InMemoryStore:
         the core challenge (one run, many conversations); making it survive a
         restart - SqliteStore / PostgresStore - is the headline Step 4 swap.
     """
-    raise NotImplementedError("memory.py: implement build_store (Pillar ④)")
+    embeddings = OpenAIEmbeddings(model=EMBED_MODEL)
+    store = InMemoryStore(
+        index={"dims": EMBED_DIMS, "embed": embeddings, "fields": ["text"]}
+    )
+    return store
+
+    # raise NotImplementedError("memory.py: implement build_store (Pillar ④)")
 
 
 def make_memory_tools(store: InMemoryStore, user_id: str) -> list:
@@ -72,4 +81,25 @@ def make_memory_tools(store: InMemoryStore, user_id: str) -> list:
         each hit's ``.value["text"]`` is what you stored. This is Deep Agents
         Task 8's ``remember_fact`` / ``recall_facts``, scoped to ``user_id``.
     """
-    raise NotImplementedError("memory.py: implement make_memory_tools (Pillar ④)")
+
+    NS = ("wellness", user_id)
+
+    @tool
+    def remember_preference(preference: str) -> str:
+        """Save one durable fact about the user (a goal, constraint, injury, allergy, or preference) under this user's namespace, then confirm it."""
+        import uuid
+
+        store.put(NS, str(uuid.uuid4()), {"text": preference})
+        return f"Remembered: {preference}"
+
+    @tool
+    def recall_preferences(query: str) -> str:
+        """Semantic-search this user's namespace and return the best available matches for the query (or a clear "nothing yet" string)"""
+        hits = store.search(NS, query=query, limit=SEMANTIC_SEARCH_LIMIT)
+        return (
+            "\n".join(f"- {h.value['text']}" for h in hits)
+            or "(nothing remembered yet)"
+        )
+
+    return [remember_preference, recall_preferences]
+    # raise NotImplementedError("memory.py: implement make_memory_tools (Pillar ④)")

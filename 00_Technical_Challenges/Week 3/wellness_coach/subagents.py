@@ -15,9 +15,12 @@ and Task 12 (the ``specialist(...)`` helper building three domain experts).
 from __future__ import annotations
 
 from langchain_openai import ChatOpenAI
+from deepagents import SubAgent
+
+# from langchain_tavily import TavilySearch
 
 
-def build_specialists(worker: ChatOpenAI, tools: list | None = None) -> list[dict]:
+def build_specialists(worker: ChatOpenAI, tools: list) -> list[SubAgent]:
     """Return **at least two** specialist subagent definitions.
 
     Each specialist is a dict with these keys:
@@ -46,4 +49,45 @@ def build_specialists(worker: ChatOpenAI, tools: list | None = None) -> list[dic
         from Deep Agents Task 12's ``specialist(name, desc, expertise)`` helper,
         then write prompts in your own words.
     """
-    raise NotImplementedError("subagents.py: implement build_specialists (Pillar ③)")
+    # tavily = TavilySearch(max_results=3) # TODO: add tavily
+
+    trainer_subagent: SubAgent = {
+        "name": "trainer",
+        "description": "Handle gathering exercise-related information.",
+        "system_prompt": (
+            "You are an exercise and training expert who has both complex medical knowledge and practical exercise training knowledge. "
+            "You write supportive, well-structured wellness content using the tools at your disposal. "
+            "Use headings and bullets. Respect the user's constraints (for example, avoid high-impact exercises for knee problems) but make the tradeoffs of said constraints clear."
+        ),
+        "tools": tools,
+        "model": worker,
+    }
+
+    nutritionist_subagent: SubAgent = {
+        "name": "nutritionist",
+        "description": "Handle gathering nutrition and dietary guidance information.",
+        "system_prompt": (
+            "You are a nutritionist and dietician who has both complex medical knowledge and practical nutrition and diet consultation knowledge. "
+            "You write supportive, well-structured wellness content using the tools at your disposal. "
+            "Use headings and bullets. Respect the user's constraints (for example, a peanut allergy) but make the tradeoffs of said constraints clear."
+        ),
+        "tools": tools,
+        "model": worker,
+    }
+
+    somnologist_subagent: SubAgent = {
+        "name": "somnologist",
+        "description": "Handle gathering sleep-related information.",
+        "system_prompt": (
+            "You are a somnologist and sleep expert who has both complex medical knowledge and practical sleep technology knowledge. "
+            "You write supportive, well-structured wellness content using the tools at your disposal. "
+            "Use headings and bullets. Respect the user's constraints (for example, odd working hours) but make the tradeoffs of said constraints clear."
+        ),
+        "tools": tools,
+        "model": worker,
+    }
+
+    subagents = [trainer_subagent, nutritionist_subagent, somnologist_subagent]
+    return subagents
+
+    # raise NotImplementedError("subagents.py: implement build_specialists (Pillar ③)")

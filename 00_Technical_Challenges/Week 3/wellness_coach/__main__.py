@@ -33,11 +33,20 @@ def _trace(result: dict) -> str:
     tools_called: list[str] = []
     for msg in result.get("messages", []):
         for call in getattr(msg, "tool_calls", None) or []:
-            name = call.get("name") if isinstance(call, dict) else getattr(call, "name", None)
+            name = (
+                call.get("name")
+                if isinstance(call, dict)
+                else getattr(call, "name", None)
+            )
             if name:
                 tools_called.append(name)
-    files = sorted(str(p.relative_to(WORKSPACE)) for p in WORKSPACE.rglob("*") if p.is_file()) \
-        if WORKSPACE.exists() else []
+    files = (
+        sorted(
+            str(p.relative_to(WORKSPACE)) for p in WORKSPACE.rglob("*") if p.is_file()
+        )
+        if WORKSPACE.exists()
+        else []
+    )
     lines = []
     if tools_called:
         lines.append("  tools:     " + ", ".join(tools_called))
@@ -70,13 +79,17 @@ def interactive(agent) -> None:
         if text in ("/quit", "/exit"):
             return
         if text == "/help":
-            print("  /new    start a fresh conversation (memory store is kept)\n"
-                  "  /files  list the agent's workspace\n"
-                  "  /quit   exit")
+            print(
+                "  /new    start a fresh conversation (memory store is kept)\n"
+                "  /files  list the agent's workspace\n"
+                "  /quit   exit"
+            )
             continue
         if text == "/new":
             messages = []
-            print("(new conversation - the coach should still recall you from the store)\n")
+            print(
+                "(new conversation - the coach should still recall you from the store)\n"
+            )
             continue
         if text == "/files":
             files = sorted(WORKSPACE.rglob("*")) if WORKSPACE.exists() else []
@@ -93,19 +106,29 @@ def interactive(agent) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="wellness_coach", description="Pocket Wellness Coach")
-    parser.add_argument("message", nargs="?", help="one-shot message; omit for interactive mode")
-    parser.add_argument("--user", default="sam", help="whose long-term memory to use (default: sam)")
+    parser = argparse.ArgumentParser(
+        prog="wellness_coach", description="Pocket Wellness Coach"
+    )
+    parser.add_argument(
+        "message", nargs="?", help="one-shot message; omit for interactive mode"
+    )
+    parser.add_argument(
+        "--user", default="sam", help="whose long-term memory to use (default: sam)"
+    )
     args = parser.parse_args()
 
     load_dotenv()
     if not os.environ.get("OPENAI_API_KEY"):
-        sys.exit("No OPENAI_API_KEY found. Copy .env.example to .env in THIS folder and add your key.")
+        sys.exit(
+            "No OPENAI_API_KEY found. Copy .env.example to .env in THIS folder and add your key."
+        )
 
     try:
         agent = build_wellness_agent(user_id=args.user)
     except NotImplementedError as e:
-        sys.exit(f"\nA pillar is still unimplemented:\n  {e}\n\nFill in the stubs, then run again. See the README.")
+        sys.exit(
+            f"\nA pillar is still unimplemented:\n  {e}\n\nFill in the stubs, then run again. See the README."
+        )
 
     if args.message:
         result = run_turn(agent, [{"role": "user", "content": args.message}])
