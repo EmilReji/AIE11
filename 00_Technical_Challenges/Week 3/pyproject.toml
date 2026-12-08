@@ -16,9 +16,9 @@ dependencies = [
     "langchain-tavily>=0.2.0",
     "python-dotenv>=1.2.4",
     "numpy>=2.5.5",
+    "langgraph-checkpoint-sqlite>=3.1.3",
 ]
 
 # Add a dependency with:  uv add <package>
 # Step 4 augmentations may need one, for example:
-#   langgraph-checkpoint-sqlite   (durable memory that survives a restart)
 #   managed-deepagents            (the `mda` CLI - run/deploy the same agent)

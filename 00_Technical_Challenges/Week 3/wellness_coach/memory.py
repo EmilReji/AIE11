@@ -18,16 +18,25 @@ then write your own - pasting them in is not the assignment.
 
 from __future__ import annotations
 
+import sqlite3
+
+from pathlib import Path
+
 from langchain_core.tools import tool
-from langgraph.store.memory import InMemoryStore
+
+# from langgraph.store.memory import InMemoryStore
+
+from langgraph.store.sqlite import SqliteStore
 from langchain_openai import OpenAIEmbeddings
 
 EMBED_MODEL = "text-embedding-3-small"
 EMBED_DIMS = 1536
 SEMANTIC_SEARCH_LIMIT = 5
+# SQLITE_DIR = ":memory:" # in memory sqlite
+# SQLITE_DIR = str((Path(__file__).parent.parent / ".store").absolute())
 
 
-def build_store() -> InMemoryStore:
+def build_store(workspace: str | Path = "workspace") -> SqliteStore:
     """Create the long-term memory store, with semantic (embedding) search on.
 
     The coach recalls preferences *by meaning* ("suggest a snack" should surface
@@ -46,15 +55,27 @@ def build_store() -> InMemoryStore:
         restart - SqliteStore / PostgresStore - is the headline Step 4 swap.
     """
     embeddings = OpenAIEmbeddings(model=EMBED_MODEL)
-    store = InMemoryStore(
-        index={"dims": EMBED_DIMS, "embed": embeddings, "fields": ["text"]}
+
+    # new SqliteStore setup
+    db_path = Path(workspace) / "memory.sqlite3"
+    conn = sqlite3.connect(db_path, check_same_thread=False, isolation_level=None)
+    store = SqliteStore(
+        conn, index={"dims": EMBED_DIMS, "embed": embeddings, "fields": ["text"]}
     )
+    store.setup()  # runs db migrations
+
+    # original InMemoryStore setup
+    # store.put(index=["text"])
+    # store = InMemoryStore(
+    #     index={"dims": EMBED_DIMS, "embed": embeddings, "fields": ["text"]}
+    # )
+
     return store
 
     # raise NotImplementedError("memory.py: implement build_store (Pillar ④)")
 
 
-def make_memory_tools(store: InMemoryStore, user_id: str) -> list:
+def make_memory_tools(store: SqliteStore, user_id: str) -> list:
     """Build the two tools that let the coach write and read the store.
 
     Both tools must close over ``store`` and a per-user namespace (so one

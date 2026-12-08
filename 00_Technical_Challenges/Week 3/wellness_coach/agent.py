@@ -41,7 +41,7 @@ from .models import coordinator_model, make_backend, worker_model
 from .subagents import build_specialists
 
 SUMMARIZATION_KEEP_MESSAGES = 12
-SUMMARIZATION_MAX_TOKENS = 6000
+SUMMARIZATION_MAX_TOKENS = 16000
 # CONTEXT_EDIT_MAX_TOKENS = 6000
 # CONTEXT_EDIT_KEEP_MESSAGES = 3
 MODEL_CALL_LIMIT = 20
@@ -59,7 +59,8 @@ WORKFLOW for any non-trivial request:
    it all yourself.
 4. Follow a skill's SKILL.md when the request matches one.
 5. Offload long outputs - the 30-day plan, each daily check-in, the weekly
-   report - to their own files in the workspace so the chat stays focused.
+   report - to their own files in the virtual root under / so the chat stays focused.
+   When a skill refers to workspace/<filename>, use the virtual path /<filename>.
 6. remember_preference whenever the user shares a durable goal, constraint,
    injury, allergy, or preference.
 7. Finish with a short summary and the list of files you wrote."""
@@ -148,7 +149,7 @@ def build_wellness_agent(user_id: str = "sam"):
         prompt += "\n\nThe user is Sam, who has a bad knee (no high-impact work) and a peanut allergy."
 
     backend = make_backend(workspace)
-    memory_tools = make_memory_tools(build_store(), user_id)
+    memory_tools = make_memory_tools(build_store(workspace), user_id)
     tools = [make_guide_tool(), *memory_tools]
     wellness_agent = create_deep_agent(
         model=coordinator_model(),
